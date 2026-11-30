@@ -7,12 +7,15 @@ ENV PIP_PREFER_BINARY=1
 ENV PYTHONUNBUFFERED=1 
 # Speed up some cmake builds
 ENV CMAKE_BUILD_PARALLEL_LEVEL=8
-# Keep VHS on the imageio-ffmpeg static binary even when apt ffmpeg is on PATH.
+# Keep VHS on the imageio-ffmpeg static binary even when a newer system ffmpeg is on PATH.
 # VHS otherwise scores system vs imageio ffmpeg and may switch.
 ENV VHS_USE_IMAGEIO_FFMPEG=1
+# BtbN FFmpeg n8.1.3 GPL (2026-11-29) with libx265 ENABLE_ALPHA for HEVC + Alpha.
+# Ubuntu 22.04 apt ffmpeg 4.4 / x265 3.5 cannot encode yuva420p with libx265.
+ENV LOGIC_LITE_FFMPEG=/usr/local/ffmpeg-hevc-alpha/bin/ffmpeg
+ENV LOGIC_LITE_FFPROBE=/usr/local/ffmpeg-hevc-alpha/bin/ffprobe
 
 # Install minimal dependencies needed for building
-# ffmpeg also provides ffprobe, used by ComfyUI_logic_lite audio-stream checks.
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     software-properties-common \
@@ -21,7 +24,7 @@ RUN apt-get update && \
     wget \
     curl \
     libgl1 libglib2.0-0 libsm6 libxrender1 libxext6 \
-    ffmpeg \
+    xz-utils \
     ca-certificates \
     && add-apt-repository ppa:deadsnakes/ppa && \
     apt-get update && \
@@ -37,6 +40,23 @@ RUN apt-get update && \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && rm cuda-keyring_1.1-1_all.deb
+
+# Install BtbN FFmpeg n8.1.3-1004-g8524289d26 linux64 GPL (autobuild-2026-11-29-12-41).
+# SHA256-pinned; build fails if the archive cannot do a 1-frame yuva420p libx265 encode.
+RUN curl -fL --retry 3 -o /tmp/ffmpeg-hevc-alpha.tar.xz \
+      https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-29-12-41/ffmpeg-n8.1.3-1004-g8524289d26-linux64-gpl-8.1.tar.xz \
+    && echo "fde6bb0b4a9b09fd1c8aae19830e20dc4917b569ff9d06267aee94574d381179  /tmp/ffmpeg-hevc-alpha.tar.xz" | sha256sum -c - \
+    && mkdir -p /usr/local/ffmpeg-hevc-alpha \
+    && tar -xJf /tmp/ffmpeg-hevc-alpha.tar.xz --strip-components=1 -C /usr/local/ffmpeg-hevc-alpha \
+    && ln -sf /usr/local/ffmpeg-hevc-alpha/bin/ffmpeg /usr/local/bin/ffmpeg \
+    && ln -sf /usr/local/ffmpeg-hevc-alpha/bin/ffprobe /usr/local/bin/ffprobe \
+    && rm -f /tmp/ffmpeg-hevc-alpha.tar.xz \
+    && /usr/local/bin/ffmpeg -y -hide_banner -loglevel error \
+         -f lavfi -i color=c=red@1.0:s=32x32:d=1:r=1,format=rgba \
+         -frames:v 1 -c:v libx265 -pix_fmt yuva420p -tag:v hvc1 \
+         /tmp/hevc-alpha-probe.mov \
+    && test -s /tmp/hevc-alpha-probe.mov \
+    && rm -f /tmp/hevc-alpha-probe.mov
 
 # Install pip for Python 3.12 and upgrade it
 RUN curl -sS https://bootstrap.pypa.io/get-pip.py -o get-pip.py && \
@@ -128,7 +148,7 @@ RUN git clone --no-checkout https://github.com/gazai-io/ComfyUI-QwenVL.git /comf
     git -C /comfyui/custom_nodes/ComfyUI-QwenVL checkout --detach 5e33a8485ec9d0f52ecca71e109c07b83bb2f005
 RUN git clone https://github.com/adieyal/comfyui-dynamicprompts.git /comfyui/custom_nodes/comfyui-dynamicprompts
 RUN git clone --no-checkout https://github.com/endman100/ComfyUI_logic_lite.git /comfyui/custom_nodes/ComfyUI_logic_lite && \
-    git -C /comfyui/custom_nodes/ComfyUI_logic_lite checkout --detach b5af2d2c83b6bfb72d47107ab6ee60a987ff2902
+    git -C /comfyui/custom_nodes/ComfyUI_logic_lite checkout --detach f07da7e4e828a93ebcd9f8eb8fe09dbb11c91fa8
 RUN git clone https://github.com/endman100/ComfyUI-See-through.git /comfyui/custom_nodes/ComfyUI-See-through
 RUN git clone https://github.com/endman100/ComfyUI-UnlimitedOCR.git /comfyui/custom_nodes/ComfyUI-UnlimitedOCR
 RUN git clone --no-checkout https://github.com/ArcAnima/ComfyUI-Anima-Ref-Adapter.git /comfyui/custom_nodes/ComfyUI-Anima-Ref-Adapter && \
