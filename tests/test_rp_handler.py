@@ -14,6 +14,16 @@ from src import rp_handler
 RUNPOD_WORKER_COMFY_TEST_RESOURCES_IMAGES = "./test_resources/images"
 
 
+def _decode_message_text(item):
+    """Decode a base64 message entry produced from a UTF-8 .txt upload."""
+    return base64.b64decode(item).decode("utf-8")
+
+
+def _assert_no_legacy_text_keys(test_case, result):
+    test_case.assertNotIn("texts", result)
+    test_case.assertNotIn("text_outputs", result)
+
+
 class TestRunpodWorkerComfy(unittest.TestCase):
     def test_valid_input_with_workflow_only(self):
         input_data = {"workflow": {"key": "value"}}
@@ -174,8 +184,7 @@ class TestRunpodWorkerComfy(unittest.TestCase):
             result["message"],
             [{"url": "http://example.com/uploaded/image.png", "obj_key": "runpod-temp/123/image.png"}],
         )
-        self.assertEqual(result["texts"], [])
-        self.assertEqual(result["text_outputs"], {})
+        _assert_no_legacy_text_keys(self, result)
         mock_upload_image.assert_called_once_with(
             job_id,
             "./test_resources/images/test/ComfyUI_00001_.png",
@@ -216,8 +225,7 @@ class TestRunpodWorkerComfy(unittest.TestCase):
         # Check if the image was saved to the 'simulated_uploaded' directory
         self.assertIn("simulated_uploaded", result["message"][0]["url"])
         self.assertEqual(result["status"], "success")
-        self.assertEqual(result["texts"], [])
-        self.assertEqual(result["text_outputs"], {})
+        _assert_no_legacy_text_keys(self, result)
 
     @patch("rp_handler.requests.post")
     def test_upload_images_successful(self, mock_post):
@@ -252,7 +260,7 @@ class TestRunpodWorkerComfy(unittest.TestCase):
         self.assertEqual(responses["status"], "error")
 
 
-    def test_image_only_outputs_have_empty_texts(self):
+    def test_image_only_outputs_have_no_legacy_text_keys(self):
         outputs = {
             "6": {"images": [{"filename": "ComfyUI_00001_.png", "subfolder": ""}]}
         }
@@ -267,8 +275,7 @@ class TestRunpodWorkerComfy(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(len(result["message"]), 1)
         self.assertEqual(result["download_files"], [])
-        self.assertEqual(result["texts"], [])
-        self.assertEqual(result["text_outputs"], {})
+        _assert_no_legacy_text_keys(self, result)
 
     def test_preview_any_and_show_text_are_ignored(self):
         outputs = {
@@ -285,8 +292,7 @@ class TestRunpodWorkerComfy(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual(result["message"], [])
         self.assertEqual(result["download_files"], [])
-        self.assertEqual(result["texts"], [])
-        self.assertEqual(result["text_outputs"], {})
+        _assert_no_legacy_text_keys(self, result)
 
     def test_inline_text_without_workflow_is_ignored(self):
         # No workflow means class_type cannot be determined, so preview-shaped
@@ -296,10 +302,9 @@ class TestRunpodWorkerComfy(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(result["message"], [])
-        self.assertEqual(result["texts"], [])
-        self.assertEqual(result["text_outputs"], {})
+        _assert_no_legacy_text_keys(self, result)
 
-    def test_core_save_text_file_is_collected_and_not_in_message(self):
+    def test_core_save_text_file_is_uploaded_as_txt_in_message(self):
         tags = "1girl, blonde hair, amber eyes"
         with tempfile.TemporaryDirectory() as tmp:
             with open(os.path.join(tmp, "tags_00001.txt"), "w", encoding="utf-8") as handle:
@@ -319,11 +324,11 @@ class TestRunpodWorkerComfy(unittest.TestCase):
                 )
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["message"], [])
+        self.assertEqual(len(result["message"]), 1)
         self.assertEqual(result["download_files"], [])
         # File contents are preferred over the duplicate ui text, so no duplication.
-        self.assertEqual(result["texts"], [tags])
-        self.assertEqual(result["text_outputs"], {"8": [tags]})
+        self.assertEqual(_decode_message_text(result["message"][0]), tags)
+        _assert_no_legacy_text_keys(self, result)
 
     def test_was_save_text_file_inline_text_is_collected(self):
         tags = "1girl, brown hair, gray eyes"
@@ -332,9 +337,9 @@ class TestRunpodWorkerComfy(unittest.TestCase):
         result = rp_handler.process_output_images(outputs, "123", [], workflow=workflow)
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["message"], [])
-        self.assertEqual(result["texts"], [tags])
-        self.assertEqual(result["text_outputs"], {"9": [tags]})
+        self.assertEqual(len(result["message"]), 1)
+        self.assertEqual(_decode_message_text(result["message"][0]), tags)
+        _assert_no_legacy_text_keys(self, result)
 
     def test_multiple_save_text_nodes_and_string_keys(self):
         outputs = {
@@ -348,22 +353,16 @@ class TestRunpodWorkerComfy(unittest.TestCase):
         result = rp_handler.process_output_images(outputs, "123", [], workflow=workflow)
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["message"], [])
+        self.assertEqual(len(result["message"]), 3)
         self.assertEqual(
-            result["texts"],
+            [_decode_message_text(item) for item in result["message"]],
             [
                 "tags from SaveText|pysssss",
                 "first SaveStringKJ line",
                 "second SaveStringKJ line",
             ],
         )
-        self.assertEqual(
-            result["text_outputs"],
-            {
-                "10": ["tags from SaveText|pysssss"],
-                "11": ["first SaveStringKJ line", "second SaveStringKJ line"],
-            },
-        )
+        _assert_no_legacy_text_keys(self, result)
 
     def test_mixed_image_and_opted_in_text_outputs(self):
         tags = "1girl, blonde hair"
@@ -397,10 +396,10 @@ class TestRunpodWorkerComfy(unittest.TestCase):
                 )
 
         self.assertTrue(result["success"])
-        self.assertEqual(len(result["message"]), 1)
+        self.assertEqual(len(result["message"]), 2)
         self.assertEqual(result["download_files"], [])
-        self.assertEqual(result["texts"], [tags])
-        self.assertEqual(result["text_outputs"], {"8": [tags]})
+        self.assertEqual(_decode_message_text(result["message"][1]), tags)
+        _assert_no_legacy_text_keys(self, result)
 
     def test_non_string_text_items_and_unrelated_keys_are_ignored(self):
         tags = "1girl, blonde hair"
@@ -419,9 +418,9 @@ class TestRunpodWorkerComfy(unittest.TestCase):
         result = rp_handler.process_output_images(outputs, "123", [], workflow=workflow)
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["message"], [])
-        self.assertEqual(result["texts"], [tags])
-        self.assertEqual(result["text_outputs"], {"8": [tags]})
+        self.assertEqual(len(result["message"]), 1)
+        self.assertEqual(_decode_message_text(result["message"][0]), tags)
+        _assert_no_legacy_text_keys(self, result)
 
     def test_temp_text_files_are_ignored_and_not_added_to_message(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -445,8 +444,7 @@ class TestRunpodWorkerComfy(unittest.TestCase):
 
         self.assertTrue(result["success"])
         self.assertEqual(result["message"], [])
-        self.assertEqual(result["texts"], [])
-        self.assertEqual(result["text_outputs"], {})
+        _assert_no_legacy_text_keys(self, result)
 
     def test_text_output_file_without_workflow_is_still_collected(self):
         # File items with a text extension and type == "output" are collected
@@ -466,6 +464,118 @@ class TestRunpodWorkerComfy(unittest.TestCase):
                 result = rp_handler.process_output_images(outputs, "123", [])
 
         self.assertTrue(result["success"])
-        self.assertEqual(result["message"], [])
-        self.assertEqual(result["texts"], [tags])
-        self.assertEqual(result["text_outputs"], {"8": [tags]})
+        self.assertEqual(len(result["message"]), 1)
+        self.assertEqual(_decode_message_text(result["message"][0]), tags)
+        _assert_no_legacy_text_keys(self, result)
+
+    @patch("src.rp_handler.runpod_upload_image")
+    def test_pure_text_is_uploaded_as_utf8_txt_when_bucket_configured(self, mock_upload_image):
+        tags = "1girl, 側馬尾, amber eyes"
+        mock_upload_image.return_value = (
+            "http://example.com/uploaded/tags.txt",
+            "runpod-temp/123/abcd1234.txt",
+        )
+        outputs = {"8": {"text": [tags]}}
+        workflow = {"8": {"class_type": "SaveText", "inputs": {}}}
+        with patch.dict(os.environ, {"BUCKET_ENDPOINT_URL": "http://example.com"}):
+            result = rp_handler.process_output_images(
+                outputs, "123", [], workflow=workflow
+            )
+
+        self.assertEqual(result["status"], "success")
+        self.assertTrue(result["success"])
+        self.assertEqual(
+            result["message"],
+            [
+                {
+                    "url": "http://example.com/uploaded/tags.txt",
+                    "obj_key": "runpod-temp/123/abcd1234.txt",
+                }
+            ],
+        )
+        _assert_no_legacy_text_keys(self, result)
+        mock_upload_image.assert_called_once()
+        upload_args, upload_kwargs = mock_upload_image.call_args
+        self.assertEqual(upload_args[0], "123")
+        self.assertTrue(upload_args[1].endswith(".txt"))
+        self.assertEqual(upload_kwargs["bucket_name"], "runpod-temp")
+        # The temp file is removed after upload; verify the exact UTF-8 bytes
+        # were passed by re-running with a spy that reads the file during the call.
+        captured = {}
+
+        def _capture(job_id, image_location, bucket_name=None):
+            with open(image_location, "rb") as handle:
+                captured["body"] = handle.read()
+            return (
+                "http://example.com/uploaded/tags.txt",
+                "runpod-temp/123/abcd1234.txt",
+            )
+
+        mock_upload_image.side_effect = _capture
+        with patch.dict(os.environ, {"BUCKET_ENDPOINT_URL": "http://example.com"}):
+            result = rp_handler.process_output_images(
+                outputs, "123", [], workflow=workflow
+            )
+        self.assertEqual(captured["body"], tags.encode("utf-8"))
+        self.assertEqual(result["message"][0]["obj_key"].endswith(".txt"), True)
+
+    @patch("src.rp_handler.runpod_upload_image")
+    def test_mixed_image_and_text_are_uploaded_together_when_bucket_configured(
+        self, mock_upload_image
+    ):
+        tags = "1girl, blonde hair"
+        mock_upload_image.side_effect = [
+            ("http://example.com/uploaded/image.png", "runpod-temp/123/image.png"),
+            ("http://example.com/uploaded/tags.txt", "runpod-temp/123/tags.txt"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            image_src = os.path.join(
+                RUNPOD_WORKER_COMFY_TEST_RESOURCES_IMAGES, "ComfyUI_00001_.png"
+            )
+            image_dest = os.path.join(tmp, "ComfyUI_00001_.png")
+            with open(image_src, "rb") as src, open(image_dest, "wb") as dest:
+                dest.write(src.read())
+            with open(os.path.join(tmp, "tags_00001.txt"), "w", encoding="utf-8") as handle:
+                handle.write(tags)
+            outputs = {
+                "6": {"images": [{"filename": "ComfyUI_00001_.png", "subfolder": ""}]},
+                "8": {
+                    "text": [tags],
+                    "files": [
+                        {"filename": "tags_00001.txt", "subfolder": "", "type": "output"}
+                    ],
+                },
+            }
+            workflow = {
+                "6": {"class_type": "SaveImage", "inputs": {}},
+                "8": {"class_type": "SaveText", "inputs": {}},
+            }
+            with patch.dict(
+                os.environ,
+                {
+                    "COMFY_OUTPUT_PATH": tmp,
+                    "BUCKET_ENDPOINT_URL": "http://example.com",
+                },
+            ):
+                result = rp_handler.process_output_images(
+                    outputs, "123", [], workflow=workflow
+                )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(
+            result["message"],
+            [
+                {
+                    "url": "http://example.com/uploaded/image.png",
+                    "obj_key": "runpod-temp/123/image.png",
+                },
+                {
+                    "url": "http://example.com/uploaded/tags.txt",
+                    "obj_key": "runpod-temp/123/tags.txt",
+                },
+            ],
+        )
+        _assert_no_legacy_text_keys(self, result)
+        self.assertEqual(mock_upload_image.call_count, 2)
+        self.assertTrue(mock_upload_image.call_args_list[0][0][1].endswith(".png"))
+        self.assertTrue(mock_upload_image.call_args_list[1][0][1].endswith(".txt"))

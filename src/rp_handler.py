@@ -15,6 +15,7 @@ from io import BytesIO
 from PIL import Image
 from typing import Optional, Tuple
 import uuid
+import tempfile
 
 import websocket
 
@@ -280,7 +281,10 @@ def runpod_upload_image(
     image_name = str(uuid.uuid4())[:8]
     boto_client, _ = rp_upload.get_boto_client()
     file_extension = os.path.splitext(image_location)[1]
-    content_type = "image/" + file_extension.lstrip(".")
+    if file_extension.lower() == ".txt":
+        content_type = "text/plain; charset=utf-8"
+    else:
+        content_type = "image/" + file_extension.lstrip(".")
 
     with open(image_location, "rb") as input_file:
         output = input_file.read()
@@ -421,10 +425,10 @@ def process_output_images(outputs, job_id, download_file_names, return_format="u
     Returns:
         dict: A dictionary with the status ('success' or 'error') and the message,
               which is either the URL to the image in the AWS S3 bucket or a base64
-              encoded string of the image. In case of error, the message details the issue.
-              On success, also includes 'texts' (flat list of saved text) and
-              'text_outputs' (text grouped by node id). Preview/debug text nodes
-              such as PreviewAny and ShowText are not included.
+              encoded string of the file. In case of error, the message details the issue.
+              On success, 'message' contains all uploaded outputs: images, videos,
+              and UTF-8 .txt files produced by genuine Save/Output text nodes.
+              Preview/debug text nodes such as PreviewAny and ShowText are not included.
 
     The function works as follows:
     - It first determines the output path for the images from an environment variable,
@@ -438,7 +442,8 @@ def process_output_images(outputs, job_id, download_file_names, return_format="u
       with a message indicating the missing image file.
     - Text is collected only from genuine Save/Output text nodes (by class_type) or
       from history file items whose filename has a text extension and type == "output".
-      Those text files are not placed in 'message'.
+      Each collected text string is then written as a UTF-8 .txt file and
+      placed in 'message' through the same S3 / base64 path as images and videos.
     """
 
     # The path where ComfyUI stores the generated images
@@ -525,6 +530,33 @@ def process_output_images(outputs, job_id, download_file_names, return_format="u
 
             message.append(image)
 
+    for text_content in text_outputs:
+        tmp_file = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                suffix=".txt",
+                delete=False,
+            ) as handle:
+                handle.write(text_content)
+                tmp_file = handle.name
+            if return_format == "url" and os.environ.get("BUCKET_ENDPOINT_URL", False):
+                url, obj_key = runpod_upload_image(
+                    job_id, tmp_file, bucket_name="runpod-temp"
+                )
+                print("runpod-worker-comfy - text output uploaded to AWS S3")
+                message.append({"url": url, "obj_key": obj_key})
+            else:
+                encoded = base64_encode(tmp_file)
+                print(
+                    "runpod-worker-comfy - text output converted to base64"
+                )
+                message.append(encoded)
+        finally:
+            if tmp_file and os.path.exists(tmp_file):
+                os.remove(tmp_file)
+
     download_files = []
     for file_name in download_file_names:
         local_file_path = f"{COMFY_OUTPUT_PATH}/{file_name}"
@@ -535,8 +567,6 @@ def process_output_images(outputs, job_id, download_file_names, return_format="u
         "success": True,
         "message": message,
         "download_files": download_files,
-        "texts": text_outputs,
-        "text_outputs": text_by_node,
     }
 
 def retry_loop(func, retrys=3, timeout=10, wait_time=2, *args, **kwargs):
