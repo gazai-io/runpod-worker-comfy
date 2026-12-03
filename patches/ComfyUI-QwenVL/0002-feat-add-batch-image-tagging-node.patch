@@ -1,0 +1,71 @@
+From 24877f0abaed0cce5f20ea73abc0e520bee98950 Mon Sep 17 00:00:00 2001
+From: endman100 <endman246738@gmail.com>
+Date: Thu, 3 Dec 2026 13:05:15 +0800
+Subject: [PATCH 2/3] feat: add batch image tagging node
+
+---
+ py/AILab_QwenVL_Batch.py | 52 ++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 52 insertions(+)
+ create mode 100644 py/AILab_QwenVL_Batch.py
+
+diff --git a/py/AILab_QwenVL_Batch.py b/py/AILab_QwenVL_Batch.py
+new file mode 100644
+index 0000000..f5cd18c
+--- /dev/null
++++ b/py/AILab_QwenVL_Batch.py
+@@ -0,0 +1,52 @@
++from .AILab_QwenVL import AILab_QwenVL
++
++
++class AILab_QwenVL_Batch(AILab_QwenVL):
++    OUTPUT_IS_LIST = (True,)
++
++    @classmethod
++    def INPUT_TYPES(cls):
++        inputs = super().INPUT_TYPES()
++        required = inputs["required"]
++        required["preset_prompt"][1]["default"] = "🖼️ Tags"
++        required["image"] = inputs.pop("optional")["image"]
++        required["batch_size"] = ("INT", {
++            "default": 1,
++            "min": 1,
++            "tooltip": "Images per group. Each image is tagged in a separate generation.",
++        })
++        return inputs
++
++    def process(
++        self, model_name, quantization, preset_prompt, custom_prompt, attention_mode,
++        max_tokens, keep_model_loaded, seed, image, batch_size,
++    ):
++        print(f"[QwenVL Batch Tags] seed={seed}, images={image.shape[0]}, batch_size={batch_size}", flush=True)
++        tag_image = super().process
++        responses = []
++        try:
++            for group in image.split(batch_size, dim=0):
++                for single_image in group.split(1, dim=0):
++                    response, = tag_image(
++                        model_name=model_name,
++                        quantization=quantization,
++                        preset_prompt=preset_prompt,
++                        custom_prompt=custom_prompt,
++                        attention_mode=attention_mode,
++                        max_tokens=max_tokens,
++                        keep_model_loaded=True,
++                        seed=seed,
++                        image=single_image,
++                    )
++                    responses.append(response)
++        finally:
++            if not keep_model_loaded:
++                if self._nvfp4_clip is not None:
++                    self._unload_nvfp4()
++                elif self.model is not None:
++                    self.clear()
++        return (responses,)
++
++
++NODE_CLASS_MAPPINGS = {"AILab_QwenVL_Batch": AILab_QwenVL_Batch}
++NODE_DISPLAY_NAME_MAPPINGS = {"AILab_QwenVL_Batch": "QwenVL Batch Tags"}
+-- 
+2.47.3
+

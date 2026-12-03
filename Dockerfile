@@ -1,4 +1,4 @@
-FROM public.ecr.aws/docker/library/ubuntu:22.04 AS base
+FROM nvidia/cuda:13.0.3-cudnn-devel-ubuntu22.04 AS base
 
 ENV DEBIAN_FRONTEND=noninteractive
 # Prefer binary wheels over source distributions for faster pip installations
@@ -33,13 +33,8 @@ RUN apt-get update && \
     python3.12-venv \
     python3.12-dev \
     build-essential \
-    && wget https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2204/x86_64/cuda-keyring_1.1-1_all.deb \
-    && dpkg -i cuda-keyring_1.1-1_all.deb \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends cuda-minimal-build-12-8 \
     && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* \
-    && rm cuda-keyring_1.1-1_all.deb
+    && rm -rf /var/lib/apt/lists/*
 
 # Install BtbN FFmpeg n8.1.3-1004-g8524289d26 linux64 GPL (autobuild-2026-11-29-12-41).
 # SHA256-pinned; build fails if the archive cannot do a 1-frame yuva420p libx265 encode.
@@ -68,16 +63,13 @@ RUN curl -sS https://bootstrap.pypa.io/get-pip.py -o get-pip.py && \
 RUN update-alternatives --install /usr/bin/python3 python3 /usr/bin/python3.12 1 && \
     update-alternatives --set python3 /usr/bin/python3.12
 
-# Set CUDA environment for building
-ENV PATH="/usr/local/cuda/bin:${PATH}"
-ENV LD_LIBRARY_PATH="/usr/local/cuda/lib64"
-
 # Install Python, git and other necessary tools
 RUN pip install --upgrade uv \
     && uv venv /opt/venv
 
-# pre install comfyui
-RUN git clone https://github.com/comfyanonymous/ComfyUI.git /comfyui
+# ComfyUI v0.45.0
+RUN git clone --depth 1 --branch v0.45.0 https://github.com/Comfy-Org/ComfyUI.git /comfyui \
+    && test "$(git -C /comfyui rev-parse HEAD)" = 989d93d0d968e704c589ce0146bb18c77f6b50cc
 
 # Setup virtual environment
 ENV PATH="/opt/venv/bin:$PATH"
@@ -144,8 +136,12 @@ RUN git clone https://github.com/ltdrdata/ComfyUI-Impact-Subpack.git /comfyui/cu
 RUN git clone https://github.com/kijai/ComfyUI-WanAnimatePreprocess.git /comfyui/custom_nodes/ComfyUI-WanAnimatePreprocess
 RUN git clone https://github.com/kijai/ComfyUI-WanVideoWrapper.git /comfyui/custom_nodes/ComfyUI-WanVideoWrapper
 RUN git clone https://github.com/aria1th/ComfyUI-LogicUtils.git /comfyui/custom_nodes/ComfyUI-LogicUtils
+COPY patches/ComfyUI-QwenVL/ /tmp/ComfyUI-QwenVL-patches/
 RUN git clone --no-checkout https://github.com/gazai-io/ComfyUI-QwenVL.git /comfyui/custom_nodes/ComfyUI-QwenVL && \
-    git -C /comfyui/custom_nodes/ComfyUI-QwenVL checkout --detach 5e33a8485ec9d0f52ecca71e109c07b83bb2f005
+    git -C /comfyui/custom_nodes/ComfyUI-QwenVL checkout --detach 5e33a8485ec9d0f52ecca71e109c07b83bb2f005 && \
+    for patch in /tmp/ComfyUI-QwenVL-patches/*.patch; do \
+        git -C /comfyui/custom_nodes/ComfyUI-QwenVL apply "$patch" || exit 1; \
+    done
 RUN git clone https://github.com/adieyal/comfyui-dynamicprompts.git /comfyui/custom_nodes/comfyui-dynamicprompts
 RUN git clone --no-checkout https://github.com/endman100/ComfyUI_logic_lite.git /comfyui/custom_nodes/ComfyUI_logic_lite && \
     git -C /comfyui/custom_nodes/ComfyUI_logic_lite checkout --detach f07da7e4e828a93ebcd9f8eb8fe09dbb11c91fa8
@@ -160,10 +156,8 @@ RUN git clone --no-checkout https://github.com/gazai-io/ComfyUI-FeyNoBg-Matte.gi
 RUN python3 /create_merge_requirement.py
 
 # Install merged requirements.txt
-RUN uv pip install -U -r "merged_requirements.txt" --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cu128
-
-# Remove xformers to avoid ABI mismatch with torch (diffusers will use fallback attention)
-RUN uv pip uninstall xformers 2>/dev/null || true
+RUN uv pip install -U -r "merged_requirements.txt" --torch-backend cu130 \
+    && python -c 'import onnxruntime, torch, torchaudio, torchvision; assert torch.version.cuda == "13.0"; assert "CUDAExecutionProvider" in onnxruntime.get_available_providers()'
 
 # Fire OCR model for ComfyUI-UnlimitedOCR. The node also supports extra_model_paths.yaml
 # keys unlimited_ocr, llm, and LLM for network-volume overrides.

@@ -26,7 +26,9 @@ runpod_worker_comfy:
   unet: storage/stable_diffusion/models/unet/
   ipadapter: storage/stable_diffusion/models/ipadapter/
   conditioning: storage/stable_diffusion/models/conditioning/
-  text_encoders: storage/stable_diffusion/models/text_encoders/
+  text_encoders: |
+    storage/stable_diffusion/models/text_encoders/
+    models/text_encoders/
   instantid: storage/stable_diffusion/models/instantid/
   insightface: storage/stable_diffusion/models/insightface/
   ultralytics: storage/stable_diffusion/models/ultralytics/

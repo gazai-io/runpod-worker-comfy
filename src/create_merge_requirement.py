@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 def add_dependencies(dependencies, req_file):
     """
@@ -8,7 +9,9 @@ def add_dependencies(dependencies, req_file):
         lines = f.readlines()
     for line in lines:
         line = line.split('#')[0].strip()
-        if line: # 去除註解和空行
+        # The CUDA worker gets the onnxruntime module from onnxruntime-gpu.
+        # Installing both distributions overwrites files in the shared module.
+        if line and not re.match(r"^onnxruntime(?:[\s\[<>=!~;@]|$)", line, re.IGNORECASE):
             dependencies.add(line)
             print(f"add_dependencies req_file: {req_file}, added dependency: {line}")
     return dependencies

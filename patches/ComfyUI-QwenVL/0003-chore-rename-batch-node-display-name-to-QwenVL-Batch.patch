@@ -1,0 +1,31 @@
+From 13328ff5e4479fde81ad73302436b3b66f427de0 Mon Sep 17 00:00:00 2001
+From: endman100 <endman246738@gmail.com>
+Date: Thu, 3 Dec 2026 14:04:32 +0800
+Subject: [PATCH 3/3] chore: rename batch node display name to QwenVL Batch
+
+---
+ py/AILab_QwenVL_Batch.py | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/py/AILab_QwenVL_Batch.py b/py/AILab_QwenVL_Batch.py
+index f5cd18c..3aa5d21 100644
+--- a/py/AILab_QwenVL_Batch.py
++++ b/py/AILab_QwenVL_Batch.py
+@@ -21,7 +21,7 @@ class AILab_QwenVL_Batch(AILab_QwenVL):
+         self, model_name, quantization, preset_prompt, custom_prompt, attention_mode,
+         max_tokens, keep_model_loaded, seed, image, batch_size,
+     ):
+-        print(f"[QwenVL Batch Tags] seed={seed}, images={image.shape[0]}, batch_size={batch_size}", flush=True)
++        print(f"[QwenVL Batch] seed={seed}, images={image.shape[0]}, batch_size={batch_size}", flush=True)
+         tag_image = super().process
+         responses = []
+         try:
+@@ -49,4 +49,4 @@ class AILab_QwenVL_Batch(AILab_QwenVL):
+ 
+ 
+ NODE_CLASS_MAPPINGS = {"AILab_QwenVL_Batch": AILab_QwenVL_Batch}
+-NODE_DISPLAY_NAME_MAPPINGS = {"AILab_QwenVL_Batch": "QwenVL Batch Tags"}
++NODE_DISPLAY_NAME_MAPPINGS = {"AILab_QwenVL_Batch": "QwenVL Batch"}
+-- 
+2.47.3
+
