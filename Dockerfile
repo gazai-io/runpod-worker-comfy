@@ -144,7 +144,7 @@ RUN git clone --no-checkout https://github.com/gazai-io/ComfyUI-QwenVL.git /comf
     done
 RUN git clone https://github.com/adieyal/comfyui-dynamicprompts.git /comfyui/custom_nodes/comfyui-dynamicprompts
 RUN git clone --no-checkout https://github.com/endman100/ComfyUI_logic_lite.git /comfyui/custom_nodes/ComfyUI_logic_lite && \
-    git -C /comfyui/custom_nodes/ComfyUI_logic_lite checkout --detach f07da7e4e828a93ebcd9f8eb8fe09dbb11c91fa8
+    git -C /comfyui/custom_nodes/ComfyUI_logic_lite checkout --detach 47e8177e94165fa4dea510d971d03c53175dd391
 RUN git clone https://github.com/endman100/ComfyUI-See-through.git /comfyui/custom_nodes/ComfyUI-See-through
 RUN git clone https://github.com/endman100/ComfyUI-UnlimitedOCR.git /comfyui/custom_nodes/ComfyUI-UnlimitedOCR
 RUN git clone --no-checkout https://github.com/ArcAnima/ComfyUI-Anima-Ref-Adapter.git /comfyui/custom_nodes/ComfyUI-Anima-Ref-Adapter && \
