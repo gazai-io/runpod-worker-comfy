@@ -48,6 +48,7 @@ runpod_worker_comfy:
     storage/stable_diffusion/models/llm/
     storage/stable_diffusion/models/LLM/
   rmbg: storage/stable_diffusion/models/RMBG/
+  taggers: storage/stable_diffusion/models/taggers/
   
 
 runpod_comfy:
@@ -93,3 +94,4 @@ runpod_comfy:
     storage/stable_diffusion/models/LLM/
   diffusion_models: storage/stable_diffusion/models/diffusion_models/
   rmbg: storage/stable_diffusion/models/RMBG/
+  taggers: storage/stable_diffusion/models/taggers/
