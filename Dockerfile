@@ -153,7 +153,7 @@ RUN git clone --no-checkout https://github.com/ArcAnima/ComfyUI-Anima-Ref-Adapte
 RUN git clone --no-checkout https://github.com/gazai-io/ComfyUI-FeyNoBg-Matte.git /comfyui/custom_nodes/ComfyUI-FeyNoBg-Matte && \
     git -C /comfyui/custom_nodes/ComfyUI-FeyNoBg-Matte checkout --detach 496a551ad2f0cd0fe6aecf7a4da571e70253d8b7
 RUN git clone --no-checkout https://github.com/gazai-io/ComfyUI-TriTagger.git /comfyui/custom_nodes/ComfyUI-TriTagger && \
-    git -C /comfyui/custom_nodes/ComfyUI-TriTagger checkout --detach 113be6191ccb1274579937ca29303306df11ea48
+    git -C /comfyui/custom_nodes/ComfyUI-TriTagger checkout --detach 9ede15c483f5899cc1399f2f5640f999922a7f75
 
 # merge all requirements.txt to merged_requirements.txt
 RUN python3 /create_merge_requirement.py
